@@ -64,9 +64,12 @@ fun Label(text: String, style: TextStyle, modifier: Modifier = Modifier, color: 
     )
 }
 
-/** The focus indicator shared by every focusable element: a white ring around it, [gap] away from it. */
-fun Modifier.focusRing(focused: Boolean, shape: Shape, gap: Dp = 4.dp): Modifier =
-    border(2.dp, if (focused) Palette.Text else Color.Transparent, shape).padding(gap)
+/**
+ * The focus indicator shared by every focusable element: a white ring around it, 2 dp away from it
+ * (the border is drawn over the padding, so it takes no room of its own).
+ */
+fun Modifier.focusRing(focused: Boolean, shape: Shape): Modifier =
+    border(2.dp, if (focused) Palette.Text else Color.Transparent, shape).padding(4.dp)
 
 private val TileShape = RoundedCornerShape(14.dp)
 

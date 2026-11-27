@@ -3,6 +3,7 @@ package dev.androidtv.twitch.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -83,14 +85,21 @@ fun HomeScreen(vm: AppViewModel, user: User) {
 }
 
 /**
- * Home, Following and Browse as one button group: the selected tab filled white, the focused one
- * ringed a little away from it, so the ring still shows around the white tab.
+ * Home, Following and Browse as one button group, as tall as the search field: the selected tab
+ * filled white, the focused one ringed 2 dp away from it, so the ring still shows around the white tab.
  */
 @Composable
 private fun TabGroup(vm: AppViewModel, selectedFocus: FocusRequester) {
     Row(
         // The outer padding stands for the focus ring the other buttons of the bar keep around them.
-        Modifier.padding(6.dp).clip(CircleShape).background(Palette.SurfaceHigh).padding(1.dp),
+        // Coming from below, the focus enters on the selected tab, not on the nearest one.
+        Modifier
+            .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Up) selectedFocus.requestFocus() } }
+            .focusGroup()
+            .padding(6.dp)
+            .clip(CircleShape)
+            .background(Palette.SurfaceHigh)
+            .padding(1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Search has no button of its own: its field sits in the bar.
@@ -102,7 +111,7 @@ private fun TabGroup(vm: AppViewModel, selectedFocus: FocusRequester) {
                     .then(if (selected) Modifier.focusRequester(selectedFocus) else Modifier)
                     .onFocusChanged { focused = it.isFocused }
                     .clickable(remember { MutableInteractionSource() }, indication = null) { vm.tab = tab }
-                    .focusRing(focused, CircleShape, gap = 2.dp)
+                    .focusRing(focused, CircleShape)
                     .clip(CircleShape)
                     .background(if (selected) Palette.Text else Color.Transparent)
                     .defaultMinSize(minHeight = 26.dp)
