@@ -33,4 +33,4 @@ The app signs in as Twitch's own TV app (device code flow with its client ID), n
 - One `AppViewModel` holds all state; `App.kt` switches screens on it, no navigation library.
 - Layering: `playing` over `channelPage` over `categoryPage` over the tabbed home screen (Home, Following, Browse, Search).
 - Text goes through `Label`, focus through `Modifier.focusRing`: white ring = focused, white fill = selected.
-- Designs drawn at 1280×720; ×0.75 gives dp (a TV is 960×540 dp).
+- Designs: `design.figcraft` at the root (FigCraft), one 1280×720 frame per screen, matching the app as built; ×0.75 gives dp (a TV is 960×540 dp). Change the design there before a big UI change.
