@@ -107,7 +107,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var signIn by mutableStateOf<SignInState>(SignInState.Requesting)
         private set
-    var tab by mutableStateOf(Tab.Home)
+    /**
+     * The tab shown on the home screen. A new tab starts on its first element: the remembered focus
+     * only serves to come back from a screen shown over the tabs (player, channel or category page).
+     */
+    private var tabState by mutableStateOf(Tab.Home)
+    var tab: Tab
+        get() = tabState
+        set(value) {
+            if (value != tabState) {
+                homeFocus = null
+                lastChannel = null
+                lastCategory = null
+            }
+            tabState = value
+        }
     var home by mutableStateOf<HomeFeed>(HomeFeed.Loading)
         private set
     var categories by mutableStateOf<CategoryList>(CategoryList.Loading)
