@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -63,10 +64,8 @@ fun HomeScreen(vm: AppViewModel, user: User) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Search has no button of its own: its field sits in the bar and takes the room left.
-            Tab.entries.filter { it != Tab.Search }.forEach { tab ->
-                Pill(tab.label, { vm.tab = tab }, tabFocus.takeIf { vm.tab == tab }.asModifier(), filled = vm.tab == tab)
-            }
+            // The search field takes the room left.
+            TabGroup(vm, tabFocus)
             SearchBar(vm, Modifier.weight(1f).then(tabFocus.takeIf { vm.tab == Tab.Search }.asModifier()))
             ProfileButton(user, onClick = { confirmSignOut = true })
         }
@@ -80,6 +79,39 @@ fun HomeScreen(vm: AppViewModel, user: User) {
 
     if (confirmSignOut) {
         SignOutDialog(user, onConfirm = vm::signOut, onDismiss = { confirmSignOut = false })
+    }
+}
+
+/**
+ * Home, Following and Browse as one button group: the selected tab filled white, the focused one
+ * ringed a little away from it, so the ring still shows around the white tab.
+ */
+@Composable
+private fun TabGroup(vm: AppViewModel, selectedFocus: FocusRequester) {
+    Row(
+        // The outer padding stands for the focus ring the other buttons of the bar keep around them.
+        Modifier.padding(6.dp).clip(CircleShape).background(Palette.SurfaceHigh).padding(1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Search has no button of its own: its field sits in the bar.
+        Tab.entries.filter { it != Tab.Search }.forEach { tab ->
+            val selected = vm.tab == tab
+            var focused by remember { mutableStateOf(false) }
+            Box(
+                Modifier
+                    .then(if (selected) Modifier.focusRequester(selectedFocus) else Modifier)
+                    .onFocusChanged { focused = it.isFocused }
+                    .clickable(remember { MutableInteractionSource() }, indication = null) { vm.tab = tab }
+                    .focusRing(focused, CircleShape, gap = 2.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) Palette.Text else Color.Transparent)
+                    .defaultMinSize(minHeight = 26.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Label(tab.label, Type.Button, color = if (selected) Palette.Background else Palette.TextSecondary)
+            }
+        }
     }
 }
 

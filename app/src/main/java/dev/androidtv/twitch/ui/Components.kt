@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
@@ -63,9 +64,44 @@ fun Label(text: String, style: TextStyle, modifier: Modifier = Modifier, color: 
     )
 }
 
-/** The focus indicator shared by every focusable element: a white ring around it. */
-fun Modifier.focusRing(focused: Boolean, shape: Shape): Modifier =
-    border(2.dp, if (focused) Palette.Text else Color.Transparent, shape).padding(4.dp)
+/** The focus indicator shared by every focusable element: a white ring around it, [gap] away from it. */
+fun Modifier.focusRing(focused: Boolean, shape: Shape, gap: Dp = 4.dp): Modifier =
+    border(2.dp, if (focused) Palette.Text else Color.Transparent, shape).padding(gap)
+
+private val TileShape = RoundedCornerShape(14.dp)
+
+/**
+ * The frame of every card: a dark tile that lightens, takes the white ring and grows slightly when
+ * focused. [content] gets whether the tile is focused.
+ */
+@Composable
+private fun Tile(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    spacing: Dp,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    content: @Composable ColumnScope.(focused: Boolean) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "cardScale")
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .clip(TileShape)
+            .background(if (focused) Palette.Placeholder else Palette.Surface)
+            .border(2.dp, if (focused) Palette.Text else Color.Transparent, TileShape)
+            .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(spacing),
+        horizontalAlignment = horizontalAlignment,
+    ) {
+        content(focused)
+    }
+}
 
 /** Pill-shaped button. [filled] marks the primary or selected one. */
 @Composable
@@ -127,21 +163,9 @@ fun LiveBadge(modifier: Modifier = Modifier) {
 /** Card for one channel: stream preview, then avatar, name, title and category. */
 @Composable
 fun ChannelCard(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "cardScale")
     val stream = channel.stream
-    val thumbnailShape = RoundedCornerShape(12.dp)
-    Column(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.fillMaxWidth().focusRing(focused, thumbnailShape)) {
+    Tile(onClick, modifier, spacing = 6.dp) {
+        Box(Modifier.fillMaxWidth()) {
             AsyncImage(
                 model = stream?.previewUrl,
                 contentDescription = null,
@@ -168,7 +192,8 @@ fun ChannelCard(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modi
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Label(channel.displayName, Type.Label)
                 Label(stream?.title ?: "Offline", Type.Small, color = Palette.TextSecondary)
-                if (stream?.game != null) Label(stream.game, Type.Small)
+                // Always there, so the tiles of a row keep the same height.
+                Label(stream?.game.orEmpty(), Type.Small)
             }
         }
     }
@@ -177,15 +202,8 @@ fun ChannelCard(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modi
 /** Tile for a followed channel that is offline: its avatar and name. */
 @Composable
 fun OfflineChannelTile(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    Column(
-        modifier = modifier
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.focusRing(focused, CircleShape)) { Avatar(channel.avatarUrl, 84.dp) }
+    Tile(onClick, modifier, spacing = 5.dp, horizontalAlignment = Alignment.CenterHorizontally) { focused ->
+        Avatar(channel.avatarUrl, 84.dp)
         Label(channel.displayName, Type.Label, color = if (focused) Palette.Text else Palette.TextSecondary)
     }
 }
@@ -204,19 +222,8 @@ fun VideoCard(
     channel: Channel? = null,
     badge: String = formatDuration(video.lengthSeconds.toLong()),
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "cardScale")
-    Column(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.fillMaxWidth().focusRing(focused, RoundedCornerShape(12.dp))) {
+    Tile(onClick, modifier, spacing = 6.dp) {
+        Box(Modifier.fillMaxWidth()) {
             AsyncImage(
                 model = video.previewUrl,
                 contentDescription = null,
@@ -260,19 +267,8 @@ fun VideoCard(
 /** Card for a category: its box art, name and audience. */
 @Composable
 fun CategoryCard(category: Category, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "cardScale")
-    Column(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(Modifier.fillMaxWidth().focusRing(focused, RoundedCornerShape(11.dp))) {
+    Tile(onClick, modifier, spacing = 4.dp) {
+        Box(Modifier.fillMaxWidth()) {
             AsyncImage(
                 model = category.boxArtUrl,
                 contentDescription = null,
