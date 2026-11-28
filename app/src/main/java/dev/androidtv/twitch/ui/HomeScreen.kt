@@ -163,8 +163,10 @@ private fun FollowingGrid(state: Following.Loaded, focusLogin: String?, onSelect
         val index = all.indexOfFirst { it.login == target }
         // A target in the first row is already on screen: scrolling to it would hide the heading above it.
         val firstRow = if (state.live.isEmpty()) index < 6 else index < 4
-        // Headers shift the grid indices: one before the live channels, one more before the offline ones.
-        if (!firstRow) gridState.scrollToItem(if (index < state.live.size) index + 1 else index + 2)
+        // Headers shift the grid indices: one before the live channels, one more before the offline
+        // ones, and the empty state when no one is live.
+        val offlineShift = if (state.live.isEmpty()) 3 else 2
+        if (!firstRow) gridState.scrollToItem(if (index < state.live.size) index + 1 else index + offlineShift)
         runCatching { initialFocus.requestFocus() }
     }
     // Focus scrolls just enough to show the focused card, which would leave the first heading
@@ -182,7 +184,10 @@ private fun FollowingGrid(state: Following.Loaded, focusLogin: String?, onSelect
     ) {
         item(key = "#live", span = { GridItemSpan(maxLineSpan) }) {
             val count = state.live.size
-            SectionHeading("Live now", if (count == 1) "1 followed channel" else "$count followed channels")
+            SectionHeading("Live now", if (count == 0) "" else if (count == 1) "1 followed channel" else "$count followed channels")
+        }
+        if (state.live.isEmpty()) {
+            item(key = "#live-empty", span = { GridItemSpan(maxLineSpan) }) { NoOneLive() }
         }
         itemsIndexed(state.live, key = { _, channel -> channel.login }, span = { _, _ -> GridItemSpan(3) }) { index, channel ->
             ChannelCard(channel, onClick = { onSelect(channel) }, modifier = Modifier.channelFocus(channel, firstRow = index < 4))
@@ -376,3 +381,18 @@ private fun SignOutDialog(user: User, onConfirm: () -> Unit, onDismiss: () -> Un
 }
 
 private fun FocusRequester?.asModifier(): Modifier = if (this == null) Modifier else Modifier.focusRequester(this)
+
+/** Stands in for the live channels when none of the followed ones is streaming. Not focusable. */
+@Composable
+private fun NoOneLive() {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Palette.Surface, RoundedCornerShape(14.dp))
+            .padding(horizontal = 24.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Label("No one is live right now", Type.Title)
+        Label("Channels you follow show up here as soon as they go live.", Type.Button, color = Palette.TextMuted)
+    }
+}
