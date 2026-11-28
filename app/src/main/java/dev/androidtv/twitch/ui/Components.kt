@@ -1,6 +1,11 @@
 package dev.androidtv.twitch.ui
 
 import androidx.compose.animation.core.LinearEasing
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -75,7 +80,11 @@ private val TileShape = RoundedCornerShape(14.dp)
 
 /**
  * The frame of every card: a dark tile that lightens, takes the white ring and grows slightly when
- * focused. [content] gets whether the tile is focused.
+ * focused. [content] gets whether the tile is focused, to read only where it is needed.
+ *
+ * The focus state is read only while drawing, so moving the focus recomposes no card. The scale
+ * comes after the focus target: the scrolling lists bring the unscaled bounds into view, otherwise
+ * the growing card would scroll them by a few pixels on the other axis.
  */
 @Composable
 private fun Tile(
@@ -83,27 +92,48 @@ private fun Tile(
     modifier: Modifier,
     spacing: Dp,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-    content: @Composable ColumnScope.(focused: Boolean) -> Unit,
+    content: @Composable ColumnScope.(focused: () -> Boolean) -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "cardScale")
+    val focusState = remember { mutableStateOf(false) }
+    val scale = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
     Column(
         modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+            .onFocusChanged {
+                if (it.isFocused != focusState.value) {
+                    focusState.value = it.isFocused
+                    scope.launch { scale.animateTo(if (it.isFocused) 1.04f else 1f) }
+                }
             }
-            .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .clip(TileShape)
-            .background(if (focused) Palette.Placeholder else Palette.Surface)
-            .border(2.dp, if (focused) Palette.Text else Color.Transparent, TileShape)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+                shape = TileShape
+                clip = true
+            }
+            .drawWithCache {
+                val outline = TileShape.createOutline(size, layoutDirection, this)
+                val ring = Stroke(2.dp.toPx() * 2)
+                onDrawBehind {
+                    val focused = focusState.value
+                    drawOutline(outline, if (focused) Palette.Placeholder else Palette.Surface)
+                    // Clipped to the tile, the inner half of the stroke shows: 2 dp inside the edge.
+                    if (focused) drawOutline(outline, Palette.Text, style = ring)
+                }
+            }
             .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(spacing),
         horizontalAlignment = horizontalAlignment,
     ) {
-        content(focused)
+        content { focusState.value }
     }
+}
+
+/** A name that brightens with its card's focus; only it recomposes when the focus moves. */
+@Composable
+private fun FocusLabel(text: String, focused: () -> Boolean) {
+    Label(text, Type.Label, color = if (focused()) Palette.Text else Palette.TextSecondary)
 }
 
 /** Pill-shaped button. [filled] marks the primary or selected one. */
@@ -207,7 +237,7 @@ fun ChannelCard(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modi
 fun OfflineChannelTile(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Tile(onClick, modifier, spacing = 5.dp, horizontalAlignment = Alignment.CenterHorizontally) { focused ->
         Avatar(channel.avatarUrl, 84.dp)
-        Label(channel.displayName, Type.Label, color = if (focused) Palette.Text else Palette.TextSecondary)
+        FocusLabel(channel.displayName, focused)
     }
 }
 
