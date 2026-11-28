@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -94,7 +95,7 @@ private fun HomeRows(vm: AppViewModel, rows: List<HomeRow>) {
         vm.homeFocus?.takeIf { it in keys } ?: keys.first()
     }
     val targetRow = remember { rows.indexOfFirst { row -> row.cards.any { it.key == target } } }
-    val columnState = rememberLazyListState(initialFirstVisibleItemIndex = targetRow, prefetchStrategy = remember { AheadPrefetchStrategy(ahead = 1) })
+    val columnState = rememberLazyListState(cacheWindow = remember { LazyLayoutCacheWindow(ahead = 320.dp, behind = 320.dp) }, initialFirstVisibleItemIndex = targetRow)
     LaunchedEffect(Unit) { runCatching { initialFocus.requestFocus() } }
 
     // Scrolling to a focused card normally moves just enough to show it, which cuts the row's heading
@@ -126,8 +127,7 @@ private fun HomeRows(vm: AppViewModel, rows: List<HomeRow>) {
                 // Horizontally, the rows keep the default scrolling.
                 CompositionLocalProvider(LocalBringIntoViewSpec provides defaultSpec) {
                 LazyRow(
-                    // Prefetched with the cards it shows (four and a part), so moving down composes nothing.
-                    state = rememberLazyListState(initialFirstVisibleItemIndex = targetCard, prefetchStrategy = remember { AheadPrefetchStrategy(ahead = 2, nested = 6) }),
+                    state = rememberLazyListState(cacheWindow = remember { LazyLayoutCacheWindow(ahead = 440.dp, behind = 440.dp) }, initialFirstVisibleItemIndex = targetCard),
                     contentPadding = PaddingValues(horizontal = ScreenPadding - 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
