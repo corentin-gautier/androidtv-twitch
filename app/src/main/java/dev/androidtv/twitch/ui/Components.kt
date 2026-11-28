@@ -329,21 +329,23 @@ fun VideoCard(
                 Type.Small,
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(start = 6.dp, top = 6.dp, end = 6.dp, bottom = 9.dp)
+                    // Above the progress bar when there is one.
+                    .padding(start = 6.dp, top = 6.dp, end = 6.dp, bottom = if (progress > 0f) 18.dp else 6.dp)
                     .background(Palette.Background, RoundedCornerShape(3.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 color = Palette.Text,
             )
-            // How far the broadcast was watched, along the very bottom of the preview.
+            // How far the broadcast was watched: a rounded bar inside the preview, clear of its edges.
             if (progress > 0f) {
                 Box(
                     Modifier
                         .align(Alignment.BottomStart)
+                        .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
                         .fillMaxWidth()
                         .height(4.dp)
-                        .background(Palette.Scrim),
+                        .background(Palette.Scrim, CircleShape),
                 ) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(Palette.Accent))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(Palette.Accent, CircleShape))
                 }
             }
         }
