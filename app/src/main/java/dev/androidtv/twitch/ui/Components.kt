@@ -1,10 +1,8 @@
 package dev.androidtv.twitch.ui
 
-import androidx.compose.animation.core.LinearEasing
-import kotlinx.coroutines.launch
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.runtime.rememberCoroutineScope
+import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -21,10 +19,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,39 +32,45 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImagePainter
-import coil.compose.rememberAsyncImagePainter
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.drawOutline
-import coil.transform.RoundedCornersTransformation
-import coil.transform.CircleCropTransformation
+import coil.imageLoader
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.CornerRadius
+import coil.size.Size as CoilSize
 import dev.androidtv.twitch.data.Category
 import dev.androidtv.twitch.data.Channel
 import dev.androidtv.twitch.data.Video
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @Composable
 fun Label(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified, maxLines: Int = 1) {
@@ -109,9 +114,17 @@ private fun Tile(
     Column(
         modifier = modifier
             .onFocusChanged {
-                if (it.isFocused != focusState.value) {
-                    focusState.value = it.isFocused
-                    scope.launch { scale.animateTo(if (it.isFocused) 1.04f else 1f) }
+                val focused = it.isFocused
+                if (focused != (scale.targetValue > 1f)) {
+                    scope.launch { scale.animateTo(if (focused) 1.04f else 1f) }
+                    // Shown one frame later. The first frame after a key press has a single vsync to
+                    // finish, and it already starts the scroll: redrawing the two cards' textures in it
+                    // too makes it miss. The next frames have two vsyncs.
+                    scope.launch {
+                        withFrameNanos {}
+                        withFrameNanos {}
+                        focusState.value = focused
+                    }
                 }
             }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -120,6 +133,7 @@ private fun Tile(
                 scaleY = scale.value
                 // Rendered once into a texture: scrolling and scaling then move a texture instead of
                 // replaying every text and image, which a Chromecast's render thread can't do at 60 fps.
+                // The background stays inside: drawn apart, it would cost the GPU a second fill.
                 compositingStrategy = CompositingStrategy.Offscreen
             }
             .drawWithCache {
@@ -189,30 +203,46 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) {
 
 /**
  * An image cropped to fill [modifier]'s size, its corners rounded by [corner], or cut to a circle
- * when it is null. The corners are cut once into the decoded bitmap instead of clipping every
- * frame, which a Chromecast's GPU pays for on each card.
+ * when it is null. Cards are cached GPU layers, so the clip is paid only when a card is redrawn.
+ *
+ * Lighter than Coil's AsyncImage, which a scrolling row creates and disposes by the dozen: an image
+ * already in memory is drawn at once without a coroutine, and the image is drawn straight onto the
+ * node, without a painter or a size resolver.
  */
 @Composable
 fun RoundedImage(url: String?, corner: Dp?, modifier: Modifier = Modifier, placeholder: Color = Palette.SurfaceHigh) {
     val context = LocalContext.current
-    val radius = with(LocalDensity.current) { corner?.toPx() }
-    val shape = if (corner == null) CircleShape else RoundedCornerShape(corner)
-    val request = remember(url, radius) {
-        ImageRequest.Builder(context)
-            .data(url)
-            .transformations(if (radius == null) CircleCropTransformation() else RoundedCornersTransformation(radius))
-            .build()
+    val image = remember(url) { mutableStateOf(url?.let { context.imageLoader.memoryCache?.get(MemoryCache.Key(it))?.bitmap?.asImageBitmap() }) }
+    if (url != null && image.value == null) {
+        DisposableEffect(url) {
+            val request = ImageRequest.Builder(context)
+                .data(url)
+                .size(CoilSize.ORIGINAL)
+                .target { image.value = (it as? BitmapDrawable)?.bitmap?.asImageBitmap() }
+                .build()
+            val disposable = context.imageLoader.enqueue(request)
+            onDispose { disposable.dispose() }
+        }
     }
-    val painter = rememberAsyncImagePainter(request, contentScale = ContentScale.Crop)
-    Image(
-        painter,
-        contentDescription = null,
-        // The placeholder only until the image is there, so loaded images are not painted over it.
-        modifier = modifier.drawWithCache {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            onDrawBehind { if (painter.state !is AsyncImagePainter.State.Success) drawOutline(outline, placeholder) }
+    val shape = if (corner == null) CircleShape else RoundedCornerShape(corner)
+    Spacer(
+        modifier.clip(shape).drawBehind {
+            val bitmap = image.value
+            if (bitmap == null) {
+                drawRect(placeholder)
+                return@drawBehind
+            }
+            // Center crop: the largest part of the bitmap with the node's aspect ratio.
+            val scale = maxOf(size.width / bitmap.width, size.height / bitmap.height)
+            val srcWidth = (size.width / scale).roundToInt().coerceAtMost(bitmap.width)
+            val srcHeight = (size.height / scale).roundToInt().coerceAtMost(bitmap.height)
+            drawImage(
+                bitmap,
+                srcOffset = IntOffset((bitmap.width - srcWidth) / 2, (bitmap.height - srcHeight) / 2),
+                srcSize = IntSize(srcWidth, srcHeight),
+                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+            )
         },
-        contentScale = ContentScale.Crop,
     )
 }
 

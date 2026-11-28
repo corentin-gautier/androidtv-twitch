@@ -94,7 +94,7 @@ private fun HomeRows(vm: AppViewModel, rows: List<HomeRow>) {
         vm.homeFocus?.takeIf { it in keys } ?: keys.first()
     }
     val targetRow = remember { rows.indexOfFirst { row -> row.cards.any { it.key == target } } }
-    val columnState = rememberLazyListState(initialFirstVisibleItemIndex = targetRow)
+    val columnState = rememberLazyListState(initialFirstVisibleItemIndex = targetRow, prefetchStrategy = remember { AheadPrefetchStrategy(ahead = 1) })
     LaunchedEffect(Unit) { runCatching { initialFocus.requestFocus() } }
 
     // Scrolling to a focused card normally moves just enough to show it, which cuts the row's heading
@@ -126,7 +126,8 @@ private fun HomeRows(vm: AppViewModel, rows: List<HomeRow>) {
                 // Horizontally, the rows keep the default scrolling.
                 CompositionLocalProvider(LocalBringIntoViewSpec provides defaultSpec) {
                 LazyRow(
-                    state = rememberLazyListState(initialFirstVisibleItemIndex = targetCard),
+                    // Prefetched with the cards it shows (four and a part), so moving down composes nothing.
+                    state = rememberLazyListState(initialFirstVisibleItemIndex = targetCard, prefetchStrategy = remember { AheadPrefetchStrategy(ahead = 2, nested = 6) }),
                     contentPadding = PaddingValues(horizontal = ScreenPadding - 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
