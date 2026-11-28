@@ -23,4 +23,7 @@ fi
 
 ./gradlew :app:assembleRelease -q
 "$ADB" -s "$serial" install -r app/build/outputs/apk/release/app-release.apk
+# adb installs leave the code interpreted (the Play Store would compile the baseline profile):
+# compile it ahead of time, or scrolling stutters on a Chromecast.
+"$ADB" -s "$serial" shell cmd package compile -m speed -f "$PACKAGE"
 "$ADB" -s "$serial" shell am start -n "$PACKAGE/.MainActivity"

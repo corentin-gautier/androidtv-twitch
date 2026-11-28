@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,13 +27,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import dev.androidtv.twitch.data.Category
 import kotlinx.coroutines.launch
 
@@ -110,12 +106,7 @@ fun CategoryScreen(vm: AppViewModel, page: CategoryPage) {
             horizontalArrangement = Arrangement.spacedBy(15.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AsyncImage(
-                model = category.boxArtUrl,
-                contentDescription = null,
-                modifier = Modifier.width(54.dp).aspectRatio(3f / 4f).clip(RoundedCornerShape(6.dp)).background(Palette.SurfaceHigh),
-                contentScale = ContentScale.Crop,
-            )
+            RoundedImage(category.boxArtUrl, 6.dp, Modifier.width(54.dp).aspectRatio(3f / 4f))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Label(category.displayName, Type.Heading)
                 Label("${formatViewers(category.viewers)} · live channels, most watched first", Type.Button, color = Palette.TextMuted)

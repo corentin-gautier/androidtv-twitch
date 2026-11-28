@@ -34,7 +34,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -97,8 +96,7 @@ private fun TabGroup(vm: AppViewModel, selectedFocus: FocusRequester) {
             .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Up) selectedFocus.requestFocus() } }
             .focusGroup()
             .padding(6.dp)
-            .clip(CircleShape)
-            .background(Palette.SurfaceHigh)
+            .background(Palette.SurfaceHigh, CircleShape)
             .padding(1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -112,8 +110,7 @@ private fun TabGroup(vm: AppViewModel, selectedFocus: FocusRequester) {
                     .onFocusChanged { focused = it.isFocused }
                     .clickable(remember { MutableInteractionSource() }, indication = null) { vm.tab = tab }
                     .focusRing(focused, CircleShape)
-                    .clip(CircleShape)
-                    .background(if (selected) Palette.Text else Color.Transparent)
+                    .background(if (selected) Palette.Text else Color.Transparent, CircleShape)
                     .defaultMinSize(minHeight = 26.dp)
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
@@ -241,8 +238,7 @@ private fun SearchBar(vm: AppViewModel, modifier: Modifier = Modifier) {
                 editing = true
             }
             .focusRing(focused, CircleShape)
-            .clip(CircleShape)
-            .background(if (selected) Palette.Text else Palette.SurfaceHigh)
+            .background(if (selected) Palette.Text else Palette.SurfaceHigh, CircleShape)
             .defaultMinSize(minHeight = 36.dp)
             .padding(horizontal = 18.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -366,7 +362,7 @@ private fun SignOutDialog(user: User, onConfirm: () -> Unit, onDismiss: () -> Un
     LaunchedEffect(Unit) { cancel.requestFocus() }
     Box(Modifier.fillMaxSize().background(Palette.Scrim), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Surface).padding(30.dp),
+            Modifier.background(Palette.Surface, RoundedCornerShape(16.dp)).padding(30.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

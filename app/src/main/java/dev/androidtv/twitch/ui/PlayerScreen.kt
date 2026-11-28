@@ -355,7 +355,7 @@ private fun QualityMenu(stream: StreamPlayer, onClose: () -> Unit) {
     val selected = stream.qualities.firstOrNull { it.height == stream.selectedHeight }
     LaunchedEffect(Unit) { runCatching { selectedOption.requestFocus() } }
     Column(
-        Modifier.padding(end = 36.dp, bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(Palette.Scrim).padding(8.dp).width(IntrinsicSize.Max),
+        Modifier.padding(end = 36.dp, bottom = 8.dp).background(Palette.Scrim, RoundedCornerShape(16.dp)).padding(8.dp).width(IntrinsicSize.Max),
     ) {
         val choose = { height: Int? ->
             stream.selectQuality(height)

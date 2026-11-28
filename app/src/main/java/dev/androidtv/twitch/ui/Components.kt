@@ -2,7 +2,6 @@ package dev.androidtv.twitch.ui
 
 import androidx.compose.animation.core.LinearEasing
 import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.core.Animatable
@@ -40,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -48,12 +46,23 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.drawOutline
+import coil.transform.RoundedCornersTransformation
+import coil.transform.CircleCropTransformation
+import coil.request.ImageRequest
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import dev.androidtv.twitch.data.Category
 import dev.androidtv.twitch.data.Channel
 import dev.androidtv.twitch.data.Video
@@ -76,7 +85,7 @@ fun Label(text: String, style: TextStyle, modifier: Modifier = Modifier, color: 
 fun Modifier.focusRing(focused: Boolean, shape: Shape): Modifier =
     border(2.dp, if (focused) Palette.Text else Color.Transparent, shape).padding(4.dp)
 
-private val TileShape = RoundedCornerShape(14.dp)
+private val TileRadius = 14.dp
 
 /**
  * The frame of every card: a dark tile that lightens, takes the white ring and grows slightly when
@@ -109,17 +118,27 @@ private fun Tile(
             .graphicsLayer {
                 scaleX = scale.value
                 scaleY = scale.value
-                shape = TileShape
-                clip = true
+                // Rendered once into a texture: scrolling and scaling then move a texture instead of
+                // replaying every text and image, which a Chromecast's render thread can't do at 60 fps.
+                compositingStrategy = CompositingStrategy.Offscreen
             }
             .drawWithCache {
-                val outline = TileShape.createOutline(size, layoutDirection, this)
-                val ring = Stroke(2.dp.toPx() * 2)
+                // Drawn as shapes rather than clipped: clipping layers are costly on a Chromecast's GPU.
+                val radius = CornerRadius(TileRadius.toPx())
+                val width = 2.dp.toPx()
+                val ringRadius = CornerRadius(radius.x - width / 2)
                 onDrawBehind {
                     val focused = focusState.value
-                    drawOutline(outline, if (focused) Palette.Placeholder else Palette.Surface)
-                    // Clipped to the tile, the inner half of the stroke shows: 2 dp inside the edge.
-                    if (focused) drawOutline(outline, Palette.Text, style = ring)
+                    drawRoundRect(if (focused) Palette.Placeholder else Palette.Surface, cornerRadius = radius)
+                    if (focused) {
+                        drawRoundRect(
+                            Palette.Text,
+                            topLeft = Offset(width / 2, width / 2),
+                            size = Size(size.width - width, size.height - width),
+                            cornerRadius = ringRadius,
+                            style = Stroke(width),
+                        )
+                    }
                 }
             }
             .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 10.dp),
@@ -152,8 +171,7 @@ fun Pill(
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .focusRing(focused, CircleShape)
-            .clip(CircleShape)
-            .background(if (filled) Palette.Text else Palette.SurfaceHigh)
+            .background(if (filled) Palette.Text else Palette.SurfaceHigh, CircleShape)
             .defaultMinSize(minHeight = 36.dp)
             .padding(horizontal = 18.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -166,10 +184,34 @@ fun Pill(
 
 @Composable
 fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) {
-    AsyncImage(
-        model = url,
+    RoundedImage(url, corner = null, modifier.size(size), Palette.Placeholder)
+}
+
+/**
+ * An image cropped to fill [modifier]'s size, its corners rounded by [corner], or cut to a circle
+ * when it is null. The corners are cut once into the decoded bitmap instead of clipping every
+ * frame, which a Chromecast's GPU pays for on each card.
+ */
+@Composable
+fun RoundedImage(url: String?, corner: Dp?, modifier: Modifier = Modifier, placeholder: Color = Palette.SurfaceHigh) {
+    val context = LocalContext.current
+    val radius = with(LocalDensity.current) { corner?.toPx() }
+    val shape = if (corner == null) CircleShape else RoundedCornerShape(corner)
+    val request = remember(url, radius) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .transformations(if (radius == null) CircleCropTransformation() else RoundedCornersTransformation(radius))
+            .build()
+    }
+    val painter = rememberAsyncImagePainter(request, contentScale = ContentScale.Crop)
+    Image(
+        painter,
         contentDescription = null,
-        modifier = modifier.size(size).clip(CircleShape).background(Palette.Placeholder),
+        // The placeholder only until the image is there, so loaded images are not painted over it.
+        modifier = modifier.drawWithCache {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            onDrawBehind { if (painter.state !is AsyncImagePainter.State.Success) drawOutline(outline, placeholder) }
+        },
         contentScale = ContentScale.Crop,
     )
 }
@@ -190,7 +232,7 @@ fun AvatarButton(url: String?, size: Dp, onClick: () -> Unit, modifier: Modifier
 
 @Composable
 fun LiveBadge(modifier: Modifier = Modifier) {
-    Label("LIVE", Type.Badge, modifier.clip(RoundedCornerShape(3.dp)).background(Palette.Live).padding(horizontal = 6.dp, vertical = 2.dp))
+    Label("LIVE", Type.Badge, modifier.background(Palette.Live, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
 /** Card for one channel: stream preview, then avatar, name, title and category. */
@@ -199,12 +241,7 @@ fun ChannelCard(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modi
     val stream = channel.stream
     Tile(onClick, modifier, spacing = 6.dp) {
         Box(Modifier.fillMaxWidth()) {
-            AsyncImage(
-                model = stream?.previewUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Palette.SurfaceHigh),
-                contentScale = ContentScale.Crop,
-            )
+            RoundedImage(stream?.previewUrl, 8.dp, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             if (stream != null) {
                 LiveBadge(Modifier.align(Alignment.TopStart).padding(6.dp))
                 Label(
@@ -213,8 +250,7 @@ fun ChannelCard(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modi
                     Modifier
                         .align(Alignment.BottomStart)
                         .padding(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Palette.Background)
+                        .background(Palette.Background, RoundedCornerShape(3.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                     color = Palette.Text,
                 )
@@ -257,20 +293,14 @@ fun VideoCard(
 ) {
     Tile(onClick, modifier, spacing = 6.dp) {
         Box(Modifier.fillMaxWidth()) {
-            AsyncImage(
-                model = video.previewUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Palette.SurfaceHigh),
-                contentScale = ContentScale.Crop,
-            )
+            RoundedImage(video.previewUrl, 8.dp, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             Label(
                 badge,
                 Type.Small,
                 Modifier
                     .align(Alignment.BottomEnd)
                     .padding(start = 6.dp, top = 6.dp, end = 6.dp, bottom = 9.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Palette.Background)
+                    .background(Palette.Background, RoundedCornerShape(3.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 color = Palette.Text,
             )
@@ -302,12 +332,7 @@ fun VideoCard(
 fun CategoryCard(category: Category, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Tile(onClick, modifier, spacing = 4.dp) {
         Box(Modifier.fillMaxWidth()) {
-            AsyncImage(
-                model = category.boxArtUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(7.dp)).background(Palette.SurfaceHigh),
-                contentScale = ContentScale.Crop,
-            )
+            RoundedImage(category.boxArtUrl, 7.dp, Modifier.fillMaxWidth().aspectRatio(3f / 4f))
         }
         Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Label(category.displayName, Type.Label)
@@ -326,13 +351,12 @@ fun PauseGlyph(modifier: Modifier = Modifier) {
     Row(
         modifier
             .size(84.dp)
-            .clip(CircleShape)
-            .background(Palette.Scrim),
+            .background(Palette.Scrim, CircleShape),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(2) {
-            Box(Modifier.size(width = 10.dp, height = 34.dp).clip(RoundedCornerShape(3.dp)).background(Palette.Text))
+            Box(Modifier.size(width = 10.dp, height = 34.dp).background(Palette.Text, RoundedCornerShape(3.dp)))
         }
     }
 }
