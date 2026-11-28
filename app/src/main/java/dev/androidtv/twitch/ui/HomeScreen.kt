@@ -1,6 +1,7 @@
 package dev.androidtv.twitch.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -10,13 +11,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -39,8 +41,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -385,14 +391,37 @@ private fun FocusRequester?.asModifier(): Modifier = if (this == null) Modifier 
 /** Stands in for the live channels when none of the followed ones is streaming. Not focusable. */
 @Composable
 private fun NoOneLive() {
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
             .background(Palette.Surface, RoundedCornerShape(14.dp))
             .padding(horizontal = 24.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Label("No one is live right now", Type.Title)
-        Label("Channels you follow show up here as soon as they go live.", Type.Button, color = Palette.TextMuted)
+        Box(Modifier.size(48.dp).background(Palette.SurfaceHigh, CircleShape), contentAlignment = Alignment.Center) {
+            BroadcastIcon(Palette.TextMuted)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Label("No one is live right now", Type.Title)
+            Label("Channels you follow show up here as soon as they go live.", Type.Button, color = Palette.TextMuted)
+        }
+    }
+}
+
+/** A dot between two pairs of arcs: broadcasting. */
+@Composable
+private fun BroadcastIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(24.dp)) {
+        val unit = size.minDimension / 24f
+        val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+        drawCircle(color, radius = 2f * unit)
+        for (radius in floatArrayOf(5f, 9f)) {
+            val r = radius * unit
+            val topLeft = Offset(center.x - r, center.y - r)
+            val arc = Size(2 * r, 2 * r)
+            drawArc(color, startAngle = 135f, sweepAngle = 90f, useCenter = false, topLeft = topLeft, size = arc, style = stroke)
+            drawArc(color, startAngle = -45f, sweepAngle = 90f, useCenter = false, topLeft = topLeft, size = arc, style = stroke)
+        }
     }
 }
